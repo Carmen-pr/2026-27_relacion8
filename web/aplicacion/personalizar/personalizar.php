@@ -3,41 +3,67 @@
 include_once(dirname(__FILE__) . "/../../cabecera.php");
 
 // --- CONTROLADOR ---
+// Comprobamos que exista $acceso y que haya un usuario autenticado; si no, redirigimos a login.php
+if (!isset($acceso) || !($acceso instanceof Acceso) || !$acceso->hayUsuario()) {
+    // Redirigimos al formulario de inicio de sesión
+    header("Location: /aplicacion/acceso/login.php");
+    // Detenemos la ejecución del script tras enviar la redirección
+    exit;
+}
+
+// Verificamos que el usuario autenticado tenga el permiso 1 requerido para personalizar colores
+if (!$acceso->puedePermiso(1)) {
+    // Mostramos página de error HTTP 404 con mensaje descriptivo y detenemos la ejecución
+    paginaError("No tienes permiso (permiso 1) para acceder a la página de personalización de colores.");
+}
+
 // Valores por defecto según el enunciado: fondo blanco y texto negro
 $colorFondo = "white";
 $colorTexto = "black";
 
-// Recuperamos los valores actuales desde cookies si existen y son válidos
+// Recuperamos el color de fondo desde la cookie si existe y es válido en COLORESFONDO
 if (isset($_COOKIE["color_fondo"]) && array_key_exists($_COOKIE["color_fondo"], COLORESFONDO)) {
+    // Asignamos el valor guardado en la cookie
     $colorFondo = $_COOKIE["color_fondo"];
 }
 
+// Recuperamos el color de texto desde la cookie si existe y es válido en COLORESTEXTO
 if (isset($_COOKIE["color_texto"]) && array_key_exists($_COOKIE["color_texto"], COLORESTEXTO)) {
+    // Asignamos el valor guardado en la cookie
     $colorTexto = $_COOKIE["color_texto"];
 }
 
+// Variables para el mensaje de confirmación y posibles errores de validación
 $mensajeGuardado = "";
 $errores = [];
 
 // Si se envía el formulario, validamos las opciones seleccionadas y guardamos las cookies
 if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["guardar"])) {
+    // Recogemos los valores enviados por POST desde ambos <select>
     $fondoSeleccionado = $_POST["color_fondo"] ?? "";
     $textoSeleccionado = $_POST["color_texto"] ?? "";
 
+    // Validamos que el color de fondo exista en COLORESFONDO
     if (!array_key_exists($fondoSeleccionado, COLORESFONDO)) {
+        // Registramos error si el valor no está permitido
         $errores[] = "El color de fondo seleccionado no es válido.";
     } else {
+        // Actualizamos la variable local y guardamos la cookie por 30 días
         $colorFondo = $fondoSeleccionado;
         setcookie("color_fondo", $colorFondo, time() + 60 * 60 * 24 * 30, "/");
     }
 
+    // Validamos que el color de texto exista en COLORESTEXTO
     if (!array_key_exists($textoSeleccionado, COLORESTEXTO)) {
+        // Registramos error si el valor no está permitido
         $errores[] = "El color de texto seleccionado no es válido.";
     } else {
+        // Actualizamos la variable local y guardamos la cookie por 30 días
         $colorTexto = $textoSeleccionado;
         setcookie("color_texto", $colorTexto, time() + 60 * 60 * 24 * 30, "/");
     }
 
+    // Si no hubo errores en ninguno de los dos campos, mostramos mensaje de éxito
     if (empty($errores)) {
         $mensajeGuardado = "Preferencias de color actualizadas correctamente.";
     }
@@ -48,11 +74,20 @@ $barra = [
     [
         "TEXTO" => "inicio",
         "ENLACE" => "/index.php",
-        "ADICIONAL" => " "
+        "ADICIONAL" => "&gt;&nbsp;"
     ],
     [
         "TEXTO" => "Relacion 8",
         "ENLACE" => "/aplicacion/Relacion8/index.php",
+        "ADICIONAL" => "&gt;&nbsp;"
+    ],
+    [
+        "TEXTO" => "Personalizar",
+        "ENLACE" => "/aplicacion/personalizar/index.php",
+        "ADICIONAL" => "&gt;&nbsp;"
+    ],
+    [
+        "TEXTO" => "Colores",
         "ADICIONAL" => ""
     ],
 ];
@@ -67,7 +102,7 @@ finCuerpo();
 // **********************************************************
 
 // --- VISTA ---
-function cabecera($colorFondo, $colorTexto)
+function cabecera(string $colorFondo, string $colorTexto)
 {
 ?>
     <!-- Aplicamos los colores configurados al elemento con id="documento" -->
@@ -80,7 +115,7 @@ function cabecera($colorFondo, $colorTexto)
 <?php
 }
 
-function cuerpo($colorFondo, $colorTexto, $mensajeGuardado, array $errores)
+function cuerpo(string $colorFondo, string $colorTexto, string $mensajeGuardado, array $errores)
 {
 ?>
     <h2 class="subtitulo-seccion">Configurar color de fondo y de texto</h2>

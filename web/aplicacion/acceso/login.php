@@ -30,9 +30,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["entrar"])) {
     // Comprobamos que exista la instancia $acl de tipo ACLBase
     } elseif (!isset($acl) || !($acl instanceof ACLBase)) {
         $error = "El sistema de control de acceso no está disponible.";
+
     // Comprobamos en la ACL si el nick existe, no está borrado y coincide la contraseña
     } elseif (!$acl->esValido($nick, $contrasena)) {
         $error = "nick o contraseña incorrectos.";
+
     } else {
         // Obtenemos el código numérico del usuario a partir de su nick
         $codUsuario = $acl->getCodUsuario($nick);
@@ -50,14 +52,20 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["entrar"])) {
             ($acceso instanceof Acceso)
         ) {
             // Registramos el usuario autenticado y sus permisos en la sesión mediante Acceso
-            $acceso->registrarUsuario($nick, $nombreUsuario, $permisosUsuario);
+            $registrado = $acceso->registrarUsuario($nick, $nombreUsuario, $permisosUsuario);
 
-            // Redirigimos al usuario validado hacia /index.php
-            header("Location: /index.php");
-            // Finalizamos el script para asegurar la redirección inmediata
-            exit;
+            // Si el registro en sesión fue correcto, redirigimos a /index.php
+            if ($registrado) {
+                // Redirección a la página principal
+                header("Location: /index.php");
+                // Finalizamos el script para asegurar la redirección inmediata
+                exit;
+            } else {
+                // Si no se pudo guardar en sesión, mostramos mensaje de error
+                $error = "No se ha podido registrar la sesión del usuario.";
+            }
         } else {
-            // Si algo falló al recuperar datos o registrar la sesión, mostramos aviso
+            // Si algo falló al recuperar datos del usuario, mostramos aviso
             $error = "No se ha podido iniciar sesión con el usuario indicado.";
         }
     }
@@ -89,7 +97,7 @@ function cabecera()
 <?php
 }
 
-function cuerpo($nick, $error)
+function cuerpo(string $nick, string $error)
 {
 ?>
     <h2 class="subtitulo-seccion">Inicio de sesión</h2>

@@ -5,26 +5,28 @@
 // Configuramos la zona horaria del servidor para funciones de fecha y hora
 date_default_timezone_set('Europe/Berlin');
 
-// Iniciamos o reanudamos la sesión para disponer de $_SESSION en todas las páginas
+// Iniciamos o reanudamos la sesión antes de leer o escribir $_SESSION y crear Acceso
 session_start();
 
-// Definimos la constante RUTABASE con la ruta absoluta del directorio donde está cabecera.php
+// Definimos RUTABASE con la ruta absoluta del directorio donde reside cabecera.php
 define("RUTABASE", dirname(__FILE__));
 
-// Definimos el modo de ejecución de la aplicación ("produccion" o "desarrollo")
-//define("MODO_TRABAJO","produccion"); //en "produccion o en desarrollo
-define("MODO_TRABAJO", "desarrollo"); //en "produccion o en desarrollo
+// Definimos el modo de trabajo de la aplicación ("produccion" o "desarrollo")
+//define("MODO_TRABAJO", "produccion");
+define("MODO_TRABAJO", "desarrollo");
 
-// Ajustamos el nivel de errores de PHP según el modo de trabajo elegido
-if (MODO_TRABAJO == "produccion") {
-    // En producción no mostramos errores al usuario
+// Configuramos el nivel de errores según el entorno activo
+if (MODO_TRABAJO === "produccion") {
+    // Ocultamos errores en producción
     error_reporting(0);
+    ini_set("display_errors", "0");
 } else {
-    // En desarrollo mostramos todos los errores, avisos y advertencias
+    // Mostramos todos los errores y avisos en desarrollo
     error_reporting(E_ALL);
+    ini_set("display_errors", "1");
 }
 
-// Constantes de colores para el apartado 1 (clave CSS => nombre visible)
+// Constantes de colores disponibles para la personalización (clave CSS => texto visible)
 define("COLORESTEXTO", [
     "black" => "Negro",
     "blue"  => "Azul",
@@ -42,28 +44,29 @@ define("COLORESFONDO", [
 
 // Registramos la función de autocarga para localizar clases automáticamente
 spl_autoload_register(function ($clase) {
-    // Ruta donde se guardan las clases reutilizables (ACLBase, ACLArray, Acceso, etc.)
-    $ficheroScripts = RUTABASE . "/scripts/clases/$clase.php";
-    // Ruta donde se guardan las clases propias de la aplicación (RegistroTexto, etc.)
-    $ficheroApp = RUTABASE . "/aplicacion/clases/$clase.php";
+    // Normalizamos separadores por si la clase incluye namespace
+    $rutaClase = str_replace("\\", "/", $clase) . ".php";
 
-    // Cargamos la clase desde scripts/clases si existe
+    // Ruta para clases reutilizables (ACLBase, ACLArray, Acceso, etc.)
+    $ficheroScripts = RUTABASE . "/scripts/clases/" . $rutaClase;
+    // Ruta para clases propias de la aplicación
+    $ficheroApp = RUTABASE . "/aplicacion/clases/" . $rutaClase;
+
+    // Cargamos desde scripts/clases si existe el archivo
     if (file_exists($ficheroScripts)) {
         require_once($ficheroScripts);
-    // Si no está ahí, la buscamos y cargamos desde aplicacion/clases
+    // Si no está ahí, probamos en aplicacion/clases
     } elseif (file_exists($ficheroApp)) {
         require_once($ficheroApp);
-    // Si no existe en ninguna de las rutas previstas, lanzamos una excepción
+    // Si no aparece en ninguna de las rutas, lanzamos excepción
     } else {
         throw new Exception("La clase $clase no se ha encontrado.");
     }
 });
 
-// Incluimos el archivo de plantilla con las funciones de cabecera, cuerpo y pie
-include(RUTABASE . "/aplicacion/plantilla/plantilla.php");
-
-// Creamos todos los objetos globales que necesita nuestra aplicación:
-// Instancia de ACLArray para gestionar roles, usuarios y permisos en memoria
+// Instanciamos los objetos globales principales de control de acceso y sesión
 $acl = new ACLArray();
-// Instancia de Acceso para leer y mantener en sesión el estado del usuario autenticado
 $acceso = new Acceso();
+
+// Incluimos el archivo de plantilla tras tener disponibles las clases y objetos globales
+require_once(RUTABASE . "/aplicacion/plantilla/plantilla.php");
