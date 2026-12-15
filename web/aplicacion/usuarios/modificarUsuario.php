@@ -16,27 +16,42 @@ if (!$acceso->puedePermiso(2) || !$acceso->puedePermiso(3)) {
     exit;
 }
 
+require_once(RUTABASE . "/aplicacion/config/acceso_bd.php");
+
+/** @var string $bd_servidor */
+/** @var string $bd_usuario */
+/** @var string $bd_clave */
+/** @var string $bd_nombre */
+
+mysqli_report(MYSQLI_REPORT_OFF);
+$conexion_bd = new mysqli($bd_servidor, $bd_usuario, $bd_clave, $bd_nombre);
+if ($conexion_bd->connect_errno) {
+    $conexion_bd = null;
+} else {
+    $conexion_bd->set_charset("utf8mb4");
+}
+
 $roles      = (isset($acl) && ($acl instanceof ACLBD)) ? $acl->dameRoles() : [];
 $errorCarga = "";
 $errores    = [];
 $exitoClave = "";
 
-$idParam   = isset($_GET["id"]) ? intval($_GET["id"]) : 0;
+$idParam   = isset($_GET["cod_usuario"]) ? intval($_GET["cod_usuario"]) : (isset($_GET["id"]) ? intval($_GET["id"]) : 0);
 $nickParam = isset($_GET["nick"]) ? mb_strtolower(trim($_GET["nick"])) : "";
 
 $usuarioActual = null;
-if (!isset($conexion_bd) || !($conexion_bd instanceof mysqli)) {
+if (!($conexion_bd instanceof mysqli) || $conexion_bd->connect_errno) {
     $errorCarga = "No hay conexión disponible con la base de datos.";
 } elseif ($idParam <= 0 && $nickParam === "") {
     $errorCarga = "No se ha indicado un usuario válido.";
 } else {
     if ($idParam > 0) {
-        $stmt = $conexion_bd->prepare("SELECT cod_usuario, nick, nombre, nif, direccion, poblacion, provincia, CP, fecha_nacimiento, borrado, foto FROM usuarios WHERE cod_usuario = ?");
+        $stmt = $conexion_bd->prepare("SELECT cod_usuario, Nick, nombre, nif, direccion, poblacion, provincia, CP, fecha_nacimiento, borrado, foto FROM usuarios WHERE cod_usuario = ?");
         if ($stmt) {
             $stmt->bind_param("i", $idParam);
         }
     } else {
-        $stmt = $conexion_bd->prepare("SELECT cod_usuario, nick, nombre, nif, direccion, poblacion, provincia, CP, fecha_nacimiento, borrado, foto FROM usuarios WHERE nick = ?");
+        $stmt = $conexion_bd->prepare("SELECT cod_usuario, Nick, nombre, nif, direccion, poblacion, provincia, CP, fecha_nacimiento, borrado, foto FROM usuarios WHERE Nick = ?");
         if ($stmt) {
             $stmt->bind_param("s", $nickParam);
         }
@@ -57,11 +72,11 @@ if (!isset($conexion_bd) || !($conexion_bd instanceof mysqli)) {
 }
 
 $codUsuario = $usuarioActual ? (int)$usuarioActual["cod_usuario"] : 0;
-$codAcl     = ($usuarioActual && isset($acl)) ? $acl->getCodUsuario($usuarioActual["nick"]) : false;
+$codAcl     = ($usuarioActual && isset($acl)) ? $acl->getCodUsuario($usuarioActual["Nick"]) : false;
 $rolActual  = ($codAcl !== false && isset($acl)) ? (int)$acl->getUsuarioRole($codAcl) : 0;
 
 $datos = [
-    "nick"             => $usuarioActual["nick"] ?? "",
+    "Nick"             => $usuarioActual["Nick"] ?? "",
     "nombre"           => $usuarioActual["nombre"] ?? "",
     "nif"              => $usuarioActual["nif"] ?? "",
     "direccion"        => (string)($usuarioActual["direccion"] ?? ""),
@@ -86,7 +101,7 @@ if ($usuarioActual && $_SERVER["REQUEST_METHOD"] === "POST") {
         } elseif ($codAcl === false) {
             $errores["acl"][] = "No se encontró el usuario en la ACL.";
         } else {
-            if ($acl->setContrasenia($codAcl, $nuevaClave)) {
+            if ($acl->setContrasenia((int)$codAcl, $nuevaClave)) {
                 $exitoClave = "Contraseña actualizada correctamente en la ACL.";
             } else {
                 $errores["acl"][] = "No se ha podido actualizar la contraseña en la ACL.";
@@ -157,7 +172,7 @@ if ($usuarioActual && $_SERVER["REQUEST_METHOD"] === "POST") {
                     $chars     = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
                     $aleatorio = "";
                     for ($i = 0; $i < 20; $i++) {
-                        $aleatorio .= $chars[rand(0, strlen($chars) - 1)];
+                        $aleatorio .= $chars[random_int(0, strlen($chars) - 1)];
                     }
                     $nuevoNombre = mb_substr($aleatorio . "." . $ext, 0, 50);
                     if (!move_uploaded_file($_FILES["foto"]["tmp_name"], $carpetaFotos . $nuevoNombre)) {
@@ -202,17 +217,22 @@ if ($usuarioActual && $_SERVER["REQUEST_METHOD"] === "POST") {
                     $stmt->close();
 
                     if ($codAcl !== false && isset($acl)) {
-                        $acl->setNombre($codAcl, $datos["nombre"]);
-                        $acl->setUsuarioRole($codAcl, $datos["rol"]);
-                        $acl->setBorrado($codAcl, $datos["borrado"]);
+                        $acl->setNombre((int)$codAcl, $datos["nombre"]);
+                        $acl->setUsuarioRole((int)$codAcl, $datos["rol"]);
+                        $acl->setBorrado((int)$codAcl, $datos["borrado"]);
                     }
 
-                    header("Location: /aplicacion/usuarios/verUsuario.php?id=" . $codUsuario);
+                    $conexion_bd->close();
+                    header("Location: /aplicacion/usuarios/verUsuario.php?cod_usuario=" . $codUsuario);
                     exit;
                 }
             }
         }
     }
+}
+
+if ($conexion_bd instanceof mysqli && !$conexion_bd->connect_errno) {
+    $conexion_bd->close();
 }
 
 $barra = [
@@ -262,7 +282,7 @@ function cuerpo(int $codUsuario, array $datos, array $roles, array $errores, str
 
     <p>
         <a href="/aplicacion/usuarios/index.php" class="boton">Volver al listado</a>
-        <a href="/aplicacion/usuarios/verUsuario.php?id=<?php echo $codUsuario; ?>" class="boton">Ver usuario</a>
+        <a href="/aplicacion/usuarios/verUsuario.php?cod_usuario=<?php echo $codUsuario; ?>" class="boton">Ver usuario</a>
     </p>
 
     <?php if ($exitoClave !== ""): ?>
@@ -281,7 +301,7 @@ function cuerpo(int $codUsuario, array $datos, array $roles, array $errores, str
 
     <div>
         <img src="<?php echo htmlspecialchars($rutaFoto, ENT_QUOTES, "UTF-8"); ?>"
-             alt="Foto de <?php echo htmlspecialchars($datos["nick"], ENT_QUOTES, "UTF-8"); ?>"
+             alt="Foto de <?php echo htmlspecialchars($datos["Nick"], ENT_QUOTES, "UTF-8"); ?>"
              width="80" height="80">
     </div>
 
@@ -289,7 +309,7 @@ function cuerpo(int $codUsuario, array $datos, array $roles, array $errores, str
         <div>
             <label for="nick">Nick (no modificable):</label>
             <input type="text" id="nick" name="nick" class="for_texto" readonly
-                   value="<?php echo htmlspecialchars($datos["nick"], ENT_QUOTES, "UTF-8"); ?>">
+                   value="<?php echo htmlspecialchars($datos["Nick"], ENT_QUOTES, "UTF-8"); ?>">
         </div>
 
         <div>
@@ -360,7 +380,7 @@ function cuerpo(int $codUsuario, array $datos, array $roles, array $errores, str
 
         <br>
         <button type="submit" name="guardar" value="1" class="boton">Guardar cambios</button>
-        <a href="/aplicacion/usuarios/verUsuario.php?id=<?php echo $codUsuario; ?>" class="boton">Cancelar (Ver)</a>
+        <a href="/aplicacion/usuarios/verUsuario.php?cod_usuario=<?php echo $codUsuario; ?>" class="boton">Cancelar (Ver)</a>
         <a href="/aplicacion/usuarios/index.php" class="boton">Cancelar (Listado)</a>
     </form>
 

@@ -27,7 +27,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
-      - 8087:80
+      - 8088:80
 
   phpmyadmin:
     image: phpmyadmin
